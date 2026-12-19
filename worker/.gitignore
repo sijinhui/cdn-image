@@ -1,0 +1,5 @@
+/worker.mjs
+.wrangler/
+node_modules/
+.dev.vars*
+.env*
