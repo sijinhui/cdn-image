@@ -42,3 +42,22 @@ await writeFile('worker.mjs', template.replace('__REVISION__',sha)
   .replace('__INDEX__','{\n'+index+'\n}'));
 execFileSync(process.execPath, ['--check','worker.mjs'],{stdio:'inherit'});
 console.log(sha, seen.size, Object.fromEntries(Object.entries(groups).map(([key, v])=>[key,v.length])));
+
+// Exercise the generated module before Wrangler publishes it, without network calls.
+const {default: worker} = await import('./worker.mjs');
+const request = path => worker.fetch(new Request('https://img.xiaosi.si'+path));
+const home = await request('/');
+assert.equal(home.status, 200);
+assert.match(home.headers.get('content-type'), /^text\/html/);
+assert.equal(await home.text(), html);
+for (const [key, names] of Object.entries(groups)) {
+  const [device, category] = key.split('-');
+  const response = await request('/random?device='+device+'&category='+category);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const path = response.headers.get('location');
+  assert(path.startsWith('/i/') && names.includes(decodeURIComponent(path.slice(3))), key);
+}
+assert.equal((await request('/random?source=invalid')).status, 400);
+assert.equal((await request('/i/unknown.txt')).status, 404);
+console.log('Homepage, image redirects and error handling passed.');
